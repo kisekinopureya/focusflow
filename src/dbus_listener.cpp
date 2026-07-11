@@ -21,7 +21,6 @@ bool DBusListener::initialize(const std::string& configPath) {
         return false;
     }
 
-    // Load actions from config
     if (!actionManager->loadActions(configPath)) {
         std::cerr << "Failed to load action configuration" << '\n';
         return false;
@@ -50,14 +49,6 @@ bool DBusListener::start() {
         return false;
     }
 
-    bus.connect(
-        "",
-        "/org/kde/KWin/Effects/WindowFocus",
-        "org.kde.KWin.Effects.WindowFocus",
-        "WindowFocusChanged",
-        this,
-        SLOT(onFocusChanged(QString)));
-
     running = true;
 
     std::cout << "D-Bus service started" << '\n';
@@ -75,57 +66,56 @@ void DBusListener::stop() {
     running = false;
 }
 
-void DBusListener::onFocusChanged(const QString& actionName) {
-    if (actionName.isEmpty()) {
-        return;
-    }
-
-    std::cout << "Focus changed to action: " << actionName.toStdString() << '\n';
-    actionManager->executeStartActions(actionName.toStdString());
+QString DBusListener::resolveActionName(const WindowInfo& windowInfo) const {
+    const std::string resolvedAction = actionManager->resolveWindowAction(
+        windowInfo.windowClass.toStdString(),
+        windowInfo.windowTitle.toStdString(),
+        windowInfo.windowId.toStdString());
+    return QString::fromStdString(resolvedAction);
 }
 
-void DBusListener::ExecuteAction(const QString& actionName, bool isStart) const {
-    if (actionName.isEmpty()) {
+void DBusListener::UpdateActiveWindow(const QString& windowClass,
+                                      const QString& windowTitle,
+                                      const QString& windowId) {
+    if (windowClass == activeWindow.windowClass &&
+        windowTitle == activeWindow.windowTitle &&
+        windowId == activeWindow.windowId) {
         return;
     }
 
-    std::cout << "ExecuteAction method called: " << actionName.toStdString()
-              << " (isStart=" << (isStart ? "true" : "false") << ")" << '\n';
+    activeWindow.windowClass = windowClass;
+    activeWindow.windowTitle = windowTitle;
+    activeWindow.windowId = windowId;
 
-    if (isStart) {
+    emit ActiveWindowChanged(windowClass, windowTitle, windowId);
+
+    const QString actionName = resolveActionName(WindowInfo{
+            .windowClass = windowClass,
+            .windowTitle = windowTitle,
+            .windowId = windowId
+        });
+    if (actionName.isEmpty()) {
+        if (!activeActionName.isEmpty()) {
+            actionManager->executeEndActions(activeActionName.toStdString());
+            activeActionName.clear();
+        }
+        return;
+    }
+
+    if (!activeActionName.isEmpty() && activeActionName != actionName) {
+        actionManager->executeEndActions(activeActionName.toStdString());
+    }
+
+    if (activeActionName != actionName) {
         actionManager->executeStartActions(actionName.toStdString());
-    } else {
-        actionManager->executeEndActions(actionName.toStdString());
+        activeActionName = actionName;
     }
 }
 
-bool DBusListener::ReloadConfig() {
-    std::cout << "ReloadConfig method called" << '\n';
-    return actionManager->reloadActions();
-}
-
-void DBusListener::UpdateActiveWindow(const QString& windowClass, const QString& windowTitle, const QString& windowId) {
-    if (windowClass == activeWindowClass &&
-        windowTitle == activeWindowTitle &&
-        windowId == activeWindowId) {
-        return;
-    }
-
-    activeWindowClass = windowClass;
-    activeWindowTitle = windowTitle;
-    activeWindowId = windowId;
-
-    emit ActiveWindowChanged(activeWindowClass, activeWindowTitle, activeWindowId);
-}
-
-QString DBusListener::GetActiveWindowClass() const {
-    return activeWindowClass;
-}
-
-QString DBusListener::GetActiveWindowTitle() const {
-    return activeWindowTitle;
-}
-
-QString DBusListener::GetActiveWindowId() const {
-    return activeWindowId;
+WindowInfo DBusListener::GetActiveWindow() const {
+    return WindowInfo {
+        activeWindow.windowClass,
+        activeWindow.windowTitle,
+        activeWindow.windowId
+    };
 }

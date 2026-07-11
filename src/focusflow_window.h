@@ -2,25 +2,25 @@
 
 #include <QAction>
 #include <QMainWindow>
-#include <QListWidget>
-#include <QLabel>
-#include <QPushButton>
 #include <QSystemTrayIcon>
+#include <QTabWidget>
 #include <QTimer>
 #include <memory>
 #include "action_manager.h"
+#include "actions_config_panel.h"
+#include "mappings_config_widget.h"
 
 class DBusListener;
 class QCloseEvent;
 class QEvent;
 class QMenu;
 
-class ActionConfigWindow : public QMainWindow {
+class FocusFlowMainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    ActionConfigWindow(std::shared_ptr<ActionManager> actionManager, DBusListener* dbusListener, QWidget* parent = nullptr);
-    ~ActionConfigWindow() override = default;
+    FocusFlowMainWindow(std::shared_ptr<ActionManager> actionManager, DBusListener* dbusListener, QWidget* parent = nullptr);
+    ~FocusFlowMainWindow() override = default;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -33,35 +33,30 @@ private:
     void onSave();
     void onLoad();
     void refreshActiveWindowInfo();
-    void onDaemonActiveWindowChanged(const QString& windowClass, const QString& windowTitle, const QString& windowId);
+    void onDaemonActiveWindowChanged(const QString &windowClass,
+                         const QString &windowTitle,
+                         const QString &windowId);
     void onTrayIconActivated(QSystemTrayIcon::ActivationReason reason);
     void showFromTray();
     void hideToTray();
     void quitApplication();
-
     void setupUI();
     void setupTrayIcon();
     void loadActionList();
+    void updateActiveWindowDisplay(const WindowInfo& windowInfo);
     std::string defaultConfigPath() const;
 
     std::shared_ptr<ActionManager> actionManager;
     DBusListener* dbusListener;
-    QListWidget* actionListWidget;
-    QLabel* activeWindowClassValueLabel;
-    QLabel* activeWindowTitleValueLabel;
-    QLabel* activeWindowIdValueLabel;
-    QPushButton* refreshActiveWindowButton;
-    QPushButton* addButton;
-    QPushButton* editButton;
-    QPushButton* deleteButton;
-    QPushButton* saveButton;
-    QPushButton* loadButton;
+    QTabWidget* tabWidget;
+    ActionsTabPanel* actionsConfigPanel;
     QTimer* activeWindowRefreshTimer;
     QSystemTrayIcon* trayIcon;
     QMenu* trayMenu;
     QAction* showAction;
     QAction* hideAction;
     QAction* quitAction;
+    MappingsTabPanel* mappingsConfigWidget;
     bool trayHintShown;
     bool quitting;
 };
