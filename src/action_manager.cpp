@@ -1,11 +1,12 @@
 #include "action_manager.h"
+
+#include <qlist.h>
+#include <qstring.h>
 #include <QProcess>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <utility>
 
 namespace fs = std::filesystem;
 

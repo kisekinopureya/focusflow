@@ -1,19 +1,22 @@
 #pragma once
 
-#include <QAction>
-#include <QMainWindow>
-#include <QListWidget>
-#include <QLabel>
-#include <QPushButton>
-#include <QSystemTrayIcon>
-#include <QTimer>
+#include <qmainwindow.h>
+#include <qstring.h>
+#include <qsystemtrayicon.h>
+#include <qtmetamacros.h>
 #include <memory>
-#include "action_manager.h"
-
+#include <string>
+class ActionManager;
 class DBusListener;
+class QAction;
 class QCloseEvent;
 class QEvent;
+class QLabel;
+class QListWidget;
 class QMenu;
+class QPushButton;
+class QTimer;
+class QWidget;
 
 class ActionConfigWindow : public QMainWindow {
     Q_OBJECT

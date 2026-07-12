@@ -17,6 +17,53 @@ jobs:
           configFile: .github/commitlint.config.mjs
       - uses: wagoid/commitlint-github-action@v6
 
+  clang-tidy:
+    name: Clang-Tidy Review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ZedThree/clang-tidy-review@v0.23.1
+        with:
+          apt_packages: qt6-base-dev,nlohmann-json3-dev
+          build_dir: build
+          config_file: .clang-tidy
+          cmake_command: cmake . -DCMAKE_EXPORT_COMPILE_COMMANDS=on
+
+  iwyu:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev \
+            nlohmann-json3-dev \
+            clang \
+            ninja-build \
+            iwyu
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_CXX_INCLUDE_WHAT_YOU_USE="include-what-you-use;-Xiwyu;--error"
+
+      - name: Run IWYU
+        run: |
+          cmake --build build --parallel
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -43,24 +90,6 @@ jobs:
         with:
           name: focusflow-binary
           path: focusflow-linux-x86_64
-  clang-tidy:
-    name: Clang-Tidy Review
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: ZedThree/clang-tidy-review@v0.23.1
-        with:
-          apt_packages: qt6-base-dev,nlohmann-json3-dev
-          build_dir: build
-          config_file: .clang-tidy
-          cmake_command: cmake . -DCMAKE_EXPORT_COMPILE_COMMANDS=on
 
   release:
     name: Release

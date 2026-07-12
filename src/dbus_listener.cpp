@@ -1,12 +1,11 @@
 #include "dbus_listener.h"
-#include <QDBusConnection>
-#include <QDBusError>
+#include <qdbusconnection.h>
+#include <qdbuserror.h>
+#include <qtmetamacros.h>
 #include <iostream>
 #include <utility>
 #include "action_manager.h"
 #include "qobjectdefs.h"
-#include "qstring.h"
-
 
 DBusListener::DBusListener(std::shared_ptr<ActionManager> actionManager)
     : actionManager(std::move(actionManager)), running(false) {}

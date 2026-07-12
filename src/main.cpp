@@ -1,9 +1,11 @@
-#include <QApplication>
-#include <QDir>
-#include <QIcon>
-#include <QMessageBox>
+i#include <qapplication.h>
+#include <qdir.h>
+#include <qicon.h>
+#include <qmessagebox.h>
+#include <qstring.h>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <string_view>
 #include "action_config_window.h"
 #include "action_manager.h"

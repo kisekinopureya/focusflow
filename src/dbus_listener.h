@@ -1,7 +1,7 @@
 #pragma once
 
-#include <QObject>
-#include <QString>
+#include <qobject.h>
+#include <qstring.h>
 #include <memory>
 #include <string>
 #include "qtmetamacros.h"
