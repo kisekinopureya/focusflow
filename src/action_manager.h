@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -42,6 +43,12 @@ public:
     // Save actions to configuration file
     [[nodiscard]] bool saveActions(const std::string& configPath) const;
 
+    // Load window-to-action mappings from the FocusFlow mappings JSON file
+    bool loadMappings(const std::string& mappingsConfigPath);
+
+    // Resolve a mapped action name from the current window identity
+    [[nodiscard]] std::string resolveWindowAction(const std::string& windowClass, const std::string& windowTitle, const std::string& windowId) const;
+
     // Create a default empty configuration file
     static bool createDefaultConfig(const std::string& configPath);
 
@@ -73,7 +80,9 @@ public:
 
 private:
     std::vector<Action> actions;
+    std::map<std::string, std::string> mappings;
     std::string configPath;
+    std::string mappingsConfigPath;
 
     static void executeAction(const std::string& command);
 };

@@ -1,5 +1,7 @@
 #include "action_manager.h"
 #include <QProcess>
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -52,6 +54,9 @@ bool ActionManager::loadActions(const std::string& configPath) {
 
     // Ensure directory exists
     ensureConfigDirectory(configPath);
+
+    const fs::path mappingPath = fs::path(configPath).parent_path() / "mappings.json";
+    loadMappings(mappingPath.string());
 
     std::ifstream file(configPath);
 
@@ -118,6 +123,98 @@ bool ActionManager::saveActions(const std::string& configPath) const {
         std::cerr << "Error writing config file: " << e.what() << '\n';
         return false;
     }
+}
+
+bool ActionManager::loadMappings(const std::string& mappingsConfigPath) {
+    this->mappingsConfigPath = mappingsConfigPath;
+
+    mappings.clear();
+    ensureConfigDirectory(mappingsConfigPath);
+
+    std::ifstream file(mappingsConfigPath);
+    if (!file.is_open()) {
+        std::cout << "Mappings file not found: " << mappingsConfigPath << '\n';
+        return true;
+    }
+
+    try {
+        json data;
+        file >> data;
+
+        const json* mappingObject = nullptr;
+        if (data.is_object() && data.contains("mappings") && data.at("mappings").is_object()) {
+            mappingObject = &data.at("mappings");
+        } else if (data.is_object()) {
+            mappingObject = &data;
+        }
+
+        if (mappingObject != nullptr) {
+            for (auto mappingIt = mappingObject->begin(); mappingIt != mappingObject->end(); ++mappingIt) {
+                mappings[mappingIt.key()] = mappingIt.value().get<std::string>();
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error parsing mapping file: " << e.what() << '\n';
+        return false;
+    }
+
+    std::cout << "Loaded " << mappings.size() << " mapping(s)" << '\n';
+    return true;
+}
+
+std::string ActionManager::resolveWindowAction(const std::string& windowClass, const std::string& windowTitle, const std::string& windowId) const {
+    const auto resolveMapping = [&](const std::string& key) -> std::string {
+        if (key.empty()) {
+            return {};
+        }
+
+        auto iteration = mappings.find(key);
+        if (iteration != mappings.end()) {
+            return iteration->second;
+        }
+
+        std::string lowered = key;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char character) {
+            return static_cast<char>(std::tolower(character));
+        });
+
+        iteration = mappings.find(lowered);
+        if (iteration != mappings.end()) {
+            return iteration->second;
+        }
+
+        return {};
+    };
+
+    const auto candidateKeys = {windowClass, windowTitle, windowId};
+    for (const auto& candidate : candidateKeys) {
+        const std::string mappedAction = resolveMapping(candidate);
+        if (!mappedAction.empty()) {
+            return mappedAction;
+        }
+    }
+
+    if (!windowTitle.empty()) {
+        const std::string mappedAction = resolveMapping("=" + windowTitle);
+        if (!mappedAction.empty()) {
+            return mappedAction;
+        }
+    }
+
+    if (!windowClass.empty()) {
+        const std::string mappedAction = resolveMapping(windowClass);
+        if (!mappedAction.empty()) {
+            return mappedAction;
+        }
+    }
+
+    for (const auto& candidate : candidateKeys) {
+        if (!candidate.empty() && getAction(candidate) != nullptr) {
+            return candidate;
+        }
+    }
+
+    return {};
 }
 
 const Action* ActionManager::getAction(const std::string& actionName) const {

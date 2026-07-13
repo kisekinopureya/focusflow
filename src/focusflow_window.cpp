@@ -1,11 +1,9 @@
-#include "action_config_window.h"
+#include "focusflow_window.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDialog>
 #include <QDir>
 #include <QEvent>
-#include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
@@ -16,20 +14,23 @@
 #include <QMessageBox>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <algorithm>
 #include <utility>
 #include "dbus_listener.h"
+#include <iostream>
 
-ActionConfigWindow::ActionConfigWindow(std::shared_ptr<ActionManager> actionManager, DBusListener* dbusListener, QWidget* parent)
+FocusFlowMainWindow::FocusFlowMainWindow(std::shared_ptr<ActionManager> actionManager, DBusListener* dbusListener, QWidget* parent)
     : QMainWindow(parent),
       actionManager(std::move(actionManager)),
       dbusListener(dbusListener),
+      tabWidget(nullptr),
+      actionsConfigPanel(nullptr),
       activeWindowRefreshTimer(new QTimer(this)),
       trayIcon(nullptr),
       trayMenu(nullptr),
       showAction(nullptr),
       hideAction(nullptr),
       quitAction(nullptr),
+      mappingsConfigWidget(nullptr),
       quitting(false) {
     setWindowTitle("FocusFlow");
     setGeometry(100, 100, 600, 500);
@@ -47,156 +48,97 @@ ActionConfigWindow::ActionConfigWindow(std::shared_ptr<ActionManager> actionMana
 
     if (dbusListener != nullptr) {
         connect(dbusListener, &DBusListener::ActiveWindowChanged,
-                this, &ActionConfigWindow::onDaemonActiveWindowChanged);
+                this, &FocusFlowMainWindow::onDaemonActiveWindowChanged);
     }
 
     connect(activeWindowRefreshTimer, &QTimer::timeout,
-            this, &ActionConfigWindow::refreshActiveWindowInfo);
+            this, &FocusFlowMainWindow::refreshActiveWindowInfo);
     activeWindowRefreshTimer->start(1000);
 
     refreshActiveWindowInfo();
 }
 
-void ActionConfigWindow::setupUI() {
+void FocusFlowMainWindow::setupUI() {
     QWidget* centralWidget = new QWidget(this);
     QVBoxLayout* mainLayout = new QVBoxLayout(centralWidget);
 
-    QLabel* titleLabel = new QLabel("Configure Actions", this);
+    QLabel* titleLabel = new QLabel("Configure FocusFlow", this);
     QFont titleFont = titleLabel->font();
     titleFont.setPointSize(14);
     titleFont.setBold(true);
     titleLabel->setFont(titleFont);
     mainLayout->addWidget(titleLabel);
 
-    QLabel* listLabel = new QLabel("Actions:", this);
-    mainLayout->addWidget(listLabel);
+    tabWidget = new QTabWidget(this);
 
-    actionListWidget = new QListWidget(this);
-    mainLayout->addWidget(actionListWidget);
+    actionsConfigPanel = new ActionsTabPanel(actionManager, dbusListener, this);
+    connect(actionsConfigPanel, &ActionsTabPanel::addActionRequested, this, &FocusFlowMainWindow::onAddAction);
+    connect(actionsConfigPanel, &ActionsTabPanel::editActionRequested, this, &FocusFlowMainWindow::onEditAction);
+    connect(actionsConfigPanel, &ActionsTabPanel::deleteActionRequested, this, &FocusFlowMainWindow::onDeleteAction);
+    connect(actionsConfigPanel, &ActionsTabPanel::saveRequested, this, &FocusFlowMainWindow::onSave);
+    connect(actionsConfigPanel, &ActionsTabPanel::loadRequested, this, &FocusFlowMainWindow::onLoad);
+    connect(actionsConfigPanel, &ActionsTabPanel::refreshActiveWindowRequested, this, &FocusFlowMainWindow::refreshActiveWindowInfo);
 
-    QFrame* separator = new QFrame(this);
-    separator->setFrameShape(QFrame::HLine);
-    separator->setFrameShadow(QFrame::Sunken);
-    mainLayout->addWidget(separator);
+    mappingsConfigWidget = new MappingsTabPanel(actionManager, dbusListener, this);
 
-    QLabel* activeWindowLabel = new QLabel("Active Window (Live):", this);
-    QFont activeWindowFont = activeWindowLabel->font();
-    activeWindowFont.setBold(true);
-    activeWindowLabel->setFont(activeWindowFont);
-    mainLayout->addWidget(activeWindowLabel);
-
-    QGridLayout* activeWindowLayout = new QGridLayout();
-    activeWindowLayout->addWidget(new QLabel("Class:", this), 0, 0);
-    activeWindowClassValueLabel = new QLabel("-", this);
-    activeWindowLayout->addWidget(activeWindowClassValueLabel, 0, 1);
-
-    activeWindowLayout->addWidget(new QLabel("Title:", this), 1, 0);
-    activeWindowTitleValueLabel = new QLabel("-", this);
-    activeWindowTitleValueLabel->setWordWrap(true);
-    activeWindowLayout->addWidget(activeWindowTitleValueLabel, 1, 1);
-
-    activeWindowLayout->addWidget(new QLabel("Window ID:", this), 2, 0);
-    activeWindowIdValueLabel = new QLabel("-", this);
-    activeWindowLayout->addWidget(activeWindowIdValueLabel, 2, 1);
-    mainLayout->addLayout(activeWindowLayout);
-
-    QHBoxLayout* activeWindowButtonLayout = new QHBoxLayout();
-    refreshActiveWindowButton = new QPushButton("Refresh Active Window", this);
-    connect(refreshActiveWindowButton, &QPushButton::clicked,
-            this, &ActionConfigWindow::refreshActiveWindowInfo);
-    activeWindowButtonLayout->addWidget(refreshActiveWindowButton);
-    activeWindowButtonLayout->addStretch();
-    mainLayout->addLayout(activeWindowButtonLayout);
-
-    QHBoxLayout* buttonLayout = new QHBoxLayout();
-    addButton = new QPushButton("Add Action", this);
-    editButton = new QPushButton("Edit Action", this);
-    deleteButton = new QPushButton("Delete Action", this);
-
-    connect(addButton, &QPushButton::clicked, this, &ActionConfigWindow::onAddAction);
-    connect(editButton, &QPushButton::clicked, this, &ActionConfigWindow::onEditAction);
-    connect(deleteButton, &QPushButton::clicked, this, &ActionConfigWindow::onDeleteAction);
-
-    buttonLayout->addWidget(addButton);
-    buttonLayout->addWidget(editButton);
-    buttonLayout->addWidget(deleteButton);
-    buttonLayout->addStretch();
-    mainLayout->addLayout(buttonLayout);
-
-    QHBoxLayout* fileLayout = new QHBoxLayout();
-    saveButton = new QPushButton("Save", this);
-    loadButton = new QPushButton("Load", this);
-
-    connect(saveButton, &QPushButton::clicked, this, &ActionConfigWindow::onSave);
-    connect(loadButton, &QPushButton::clicked, this, &ActionConfigWindow::onLoad);
-
-    fileLayout->addWidget(saveButton);
-    fileLayout->addWidget(loadButton);
-    fileLayout->addStretch();
-    mainLayout->addLayout(fileLayout);
+    tabWidget->addTab(actionsConfigPanel, "Actions");
+    tabWidget->addTab(mappingsConfigWidget, "Mappings");
+    mainLayout->addWidget(tabWidget);
 
     centralWidget->setLayout(mainLayout);
     setCentralWidget(centralWidget);
 }
 
-void ActionConfigWindow::setupTrayIcon() {
+void FocusFlowMainWindow::setupTrayIcon() {
     if (!QSystemTrayIcon::isSystemTrayAvailable()) {
         return;
     }
 
     trayIcon = new QSystemTrayIcon(QIcon(":/icons/focusflow.svg"), this);
     trayMenu = new QMenu(this);
-    showAction = trayMenu->addAction("Show FocusFlow", this, &ActionConfigWindow::showFromTray);
-    hideAction = trayMenu->addAction("Hide FocusFlow", this, &ActionConfigWindow::hideToTray);
+    showAction = trayMenu->addAction("Show FocusFlow", this, &FocusFlowMainWindow::showFromTray);
+    hideAction = trayMenu->addAction("Hide FocusFlow", this, &FocusFlowMainWindow::hideToTray);
     trayMenu->addSeparator();
-    quitAction = trayMenu->addAction("Quit", this, &ActionConfigWindow::quitApplication);
+    quitAction = trayMenu->addAction("Quit", this, &FocusFlowMainWindow::quitApplication);
 
     trayIcon->setContextMenu(trayMenu);
     trayIcon->setToolTip("FocusFlow");
-    connect(trayIcon, &QSystemTrayIcon::activated, this, &ActionConfigWindow::onTrayIconActivated);
+    connect(trayIcon, &QSystemTrayIcon::activated, this, &FocusFlowMainWindow::onTrayIconActivated);
     trayIcon->show();
 }
 
-void ActionConfigWindow::loadActionList() {
-    actionListWidget->clear();
-
-    const auto& actions = actionManager->getActions();
-    for (const auto& action : actions) {
-        QString text = QString::fromStdString(action.name);
-        text += " [" + QString::number(action.startActions.size()) + " start, ";
-        text += QString::number(action.endActions.size()) + " end]";
-        actionListWidget->addItem(text);
-    }
+void FocusFlowMainWindow::loadActionList() {
+    actionsConfigPanel->setActions(actionManager->getActions());
 }
 
-std::string ActionConfigWindow::defaultConfigPath() const {
+std::string FocusFlowMainWindow::defaultConfigPath() const {
     return (QDir::homePath() + "/.config/focusflow/actions.json").toStdString();
 }
 
-void ActionConfigWindow::refreshActiveWindowInfo() {
+void FocusFlowMainWindow::updateActiveWindowDisplay(const WindowInfo& windowInfo) {
+    actionsConfigPanel->setActiveWindowInfo(windowInfo);
+}
+
+void FocusFlowMainWindow::refreshActiveWindowInfo() {
     if (dbusListener == nullptr) {
-        activeWindowClassValueLabel->setText("(daemon unavailable)");
-        activeWindowTitleValueLabel->setText("FocusFlow daemon is not running");
-        activeWindowIdValueLabel->setText("-");
         return;
     }
 
-    const QString windowClass = dbusListener->GetActiveWindowClass();
-    const QString windowTitle = dbusListener->GetActiveWindowTitle();
-    const QString windowId = dbusListener->GetActiveWindowId();
-
-    activeWindowClassValueLabel->setText(windowClass.isEmpty() ? "(none)" : windowClass);
-    activeWindowTitleValueLabel->setText(windowTitle.isEmpty() ? "(none)" : windowTitle);
-    activeWindowIdValueLabel->setText(windowId.isEmpty() ? "(none)" : windowId);
+    const WindowInfo window = dbusListener->GetActiveWindow();
+    updateActiveWindowDisplay(window);
 }
 
-void ActionConfigWindow::onDaemonActiveWindowChanged(const QString& windowClass, const QString& windowTitle, const QString& windowId) {
-    activeWindowClassValueLabel->setText(windowClass.isEmpty() ? "(none)" : windowClass);
-    activeWindowTitleValueLabel->setText(windowTitle.isEmpty() ? "(none)" : windowTitle);
-    activeWindowIdValueLabel->setText(windowId.isEmpty() ? "(none)" : windowId);
-}
+void FocusFlowMainWindow::onDaemonActiveWindowChanged(const QString& windowClass,
+                                      const QString& windowTitle,
+                                      const QString& windowId) {
+        updateActiveWindowDisplay(WindowInfo{
+            .windowClass = windowClass,
+            .windowTitle = windowTitle,
+            .windowId = windowId
+        });
+    }
 
-void ActionConfigWindow::onAddAction() {
+void FocusFlowMainWindow::onAddAction() {
     QDialog dialog(this);
     dialog.setWindowTitle("Add New Action");
     dialog.setGeometry(200, 200, 400, 250);
@@ -226,8 +168,8 @@ void ActionConfigWindow::onAddAction() {
     }
 }
 
-void ActionConfigWindow::onEditAction() {
-    const int currentRow = actionListWidget->currentRow();
+void FocusFlowMainWindow::onEditAction() {
+    const int currentRow = actionsConfigPanel->selectedActionIndex();
     if (currentRow < 0) {
         QMessageBox::warning(this, "No Selection", "Please select an action to edit.");
         return;
@@ -325,8 +267,8 @@ void ActionConfigWindow::onEditAction() {
     }
 }
 
-void ActionConfigWindow::onDeleteAction() {
-    const int currentRow = actionListWidget->currentRow();
+void FocusFlowMainWindow::onDeleteAction() {
+    const int currentRow = actionsConfigPanel->selectedActionIndex();
     if (currentRow < 0) {
         QMessageBox::warning(this, "No Selection", "Please select an action to delete.");
         return;
@@ -341,7 +283,7 @@ void ActionConfigWindow::onDeleteAction() {
     }
 }
 
-void ActionConfigWindow::onSave() {
+void FocusFlowMainWindow::onSave() {
     const std::string configPath = actionManager->getConfigPath().empty() ? defaultConfigPath() : actionManager->getConfigPath();
     if (actionManager->saveActions(configPath)) {
         QMessageBox::information(this, "Success",
@@ -352,7 +294,7 @@ void ActionConfigWindow::onSave() {
     QMessageBox::critical(this, "Error", "Failed to save actions.");
 }
 
-void ActionConfigWindow::onLoad() {
+void FocusFlowMainWindow::onLoad() {
     const std::string configPath = actionManager->getConfigPath().empty() ? defaultConfigPath() : actionManager->getConfigPath();
     if (actionManager->loadActions(configPath)) {
         loadActionList();
@@ -365,7 +307,7 @@ void ActionConfigWindow::onLoad() {
         "Failed to load actions from:\n" + QString::fromStdString(configPath));
 }
 
-void ActionConfigWindow::onTrayIconActivated(QSystemTrayIcon::ActivationReason reason) {
+void FocusFlowMainWindow::onTrayIconActivated(QSystemTrayIcon::ActivationReason reason) {
     if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
         if (isVisible() && !isMinimized()) {
             hideToTray();
@@ -375,17 +317,17 @@ void ActionConfigWindow::onTrayIconActivated(QSystemTrayIcon::ActivationReason r
     }
 }
 
-void ActionConfigWindow::showFromTray() {
+void FocusFlowMainWindow::showFromTray() {
     showNormal();
     raise();
     activateWindow();
 }
 
-void ActionConfigWindow::hideToTray() {
+void FocusFlowMainWindow::hideToTray() {
     hide();
 }
 
-void ActionConfigWindow::quitApplication() {
+void FocusFlowMainWindow::quitApplication() {
     quitting = true;
     if (trayIcon != nullptr) {
         trayIcon->hide();
@@ -393,7 +335,7 @@ void ActionConfigWindow::quitApplication() {
     QApplication::quit();
 }
 
-void ActionConfigWindow::closeEvent(QCloseEvent* event) {
+void FocusFlowMainWindow::closeEvent(QCloseEvent* event) {
     if (!quitting && trayIcon != nullptr && trayIcon->isVisible()) {
         hideToTray();
         event->ignore();
@@ -403,9 +345,9 @@ void ActionConfigWindow::closeEvent(QCloseEvent* event) {
     QMainWindow::closeEvent(event);
 }
 
-void ActionConfigWindow::changeEvent(QEvent* event) {
+void FocusFlowMainWindow::changeEvent(QEvent* event) {
     if (event->type() == QEvent::WindowStateChange && isMinimized() && trayIcon != nullptr && trayIcon->isVisible()) {
-        QTimer::singleShot(0, this, &ActionConfigWindow::hideToTray);
+        QTimer::singleShot(0, this, &FocusFlowMainWindow::hideToTray);
     }
 
     QMainWindow::changeEvent(event);

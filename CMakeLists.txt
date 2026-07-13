@@ -16,12 +16,16 @@ find_package(nlohmann_json REQUIRED)
 # Source files
 set(SOURCES
     src/main.cpp
-    src/action_config_window.cpp
-    src/action_config_window.h
+    src/focusflow_window.cpp
+    src/focusflow_window.h
     src/dbus_listener.cpp
     src/dbus_listener.h
     src/action_manager.cpp
     src/action_manager.h
+    src/actions_config_panel.cpp
+    src/actions_config_panel.h
+    src/mappings_config_widget.cpp
+    src/mappings_config_widget.h
     src/resources.qrc
 )
 

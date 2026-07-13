@@ -5,7 +5,7 @@
 #include <iostream>
 #include <memory>
 #include <string_view>
-#include "action_config_window.h"
+#include "focusflow_window.h"
 #include "action_manager.h"
 #include "dbus_listener.h"
 
@@ -41,7 +41,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    ActionConfigWindow window(actionManager, &listener);
+    FocusFlowMainWindow window(actionManager, &listener);
     window.show();
 
     std::cout << "Focus Flow daemon running..." << '\n';
