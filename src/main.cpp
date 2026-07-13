@@ -9,7 +9,7 @@
 #include "action_manager.h"
 #include "dbus_listener.h"
 
-constexpr std::string_view version{"v0.2.1"};
+constexpr std::string_view version{"v0.3.0"};
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
